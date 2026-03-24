@@ -1,0 +1,6 @@
+venv/
+service_account.json
+run.ps1
+__pycache__/
+*.pyc
+.env
