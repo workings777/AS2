@@ -134,9 +134,6 @@ def recommend():
         msg += '에 해당하는 AS 이력이 없습니다.'
         return jsonify({'error': msg}), 404
 
-    # Python: 부품 빈출 집계 (Claude 불필요)
-    recommended_parts = aggregate_parts(records)
-
     # Claude: 증상 유사도 판단 - Python 키워드 필터로 50건으로 압축 후 전달
     keywords = [w for w in symptoms.replace(',', ' ').split() if len(w) >= 2]
 
@@ -181,6 +178,7 @@ def recommend():
         # 인덱스로 원본 데이터 조회
         record_map = {i: r for i, r in enumerate(records)}
         similar_cases = []
+        similar_records = []
         for c in claude_result.get('similar_cases', []):
             idx = c.get('i')
             r = record_map.get(idx)
@@ -190,6 +188,10 @@ def recommend():
                     '증상': r['조치요구내역'],
                     '조치날짜': r['접수일자']
                 })
+                similar_records.append(r)
+
+        # 유사 케이스에서만 부품 집계
+        recommended_parts = aggregate_parts(similar_records) if similar_records else []
 
         return jsonify({
             'recommended_parts': recommended_parts,
