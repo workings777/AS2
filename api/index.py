@@ -134,23 +134,28 @@ def recommend():
         msg += '에 해당하는 AS 이력이 없습니다.'
         return jsonify({'error': msg}), 404
 
-    # Claude: 증상 유사도 판단 - Python 키워드 필터로 50건으로 압축 후 전달
+    # 키워드 필터로 후보 추출
     keywords = [w for w in symptoms.replace(',', ' ').split() if len(w) >= 2]
 
     def keyword_score(text):
         return sum(1 for kw in keywords if kw in text)
 
     candidates = [
-        {'i': i, 's': r['조치요구내역'], '_score': keyword_score(r['조치요구내역'])}
+        {'i': i, 'r': r, 's': r['조치요구내역'], '_score': keyword_score(r['조치요구내역'])}
         for i, r in enumerate(records)
         if r['조치요구내역']
     ]
-    # 키워드 매칭 건 우선, 없으면 최근 50건
     matched = [c for c in candidates if c['_score'] > 0]
     if len(matched) < 50:
         unmatched = [c for c in candidates if c['_score'] == 0]
         matched = matched + unmatched[:50 - len(matched)]
     matched = matched[:50]
+
+    # 부품 집계: 키워드 매칭된 전체 기록 사용
+    keyword_records = [c['r'] for c in candidates if c['_score'] > 0] or [c['r'] for c in matched]
+    recommended_parts = aggregate_parts(keyword_records)
+
+    # Claude: 유사 케이스 표시용으로만 사용
     symptom_list = [{'i': c['i'], 's': c['s']} for c in matched]
     symptom_text = json.dumps(symptom_list, ensure_ascii=False)
 
@@ -178,7 +183,6 @@ def recommend():
         # 인덱스로 원본 데이터 조회
         record_map = {i: r for i, r in enumerate(records)}
         similar_cases = []
-        similar_records = []
         for c in claude_result.get('similar_cases', []):
             idx = c.get('i')
             r = record_map.get(idx)
@@ -188,10 +192,6 @@ def recommend():
                     '증상': r['조치요구내역'],
                     '조치날짜': r['접수일자']
                 })
-                similar_records.append(r)
-
-        # 유사 케이스에서만 부품 집계
-        recommended_parts = aggregate_parts(similar_records) if similar_records else []
 
         return jsonify({
             'recommended_parts': recommended_parts,
